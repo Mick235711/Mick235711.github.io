@@ -803,34 +803,9 @@ In C++26, `std::optional<T>`, who represents an object that may or may not store
 - borrowed: never
 - constant: when `T` is `const`-qualified
 
-# Future Range Adaptors In Review
+# C++29 Range Adaptors
 ## Factories
-### `views::nullable(n: std::maybe<T>) -> [T&]`
-
-(Current design as of [P1255R14](https://wg21.link/P1255R12).)
-
-Produce a new range of 0 or 1 element based on a nullable object.
-```cpp
-int* p = new int(3);
-nullable(p) // [3]
-int* q = nullptr;
-nullable(q) // []
-```
-
-- constraint: `N` is copyable, an object type, and models `std::maybe` (basically dereferencable and contextually convertible to `bool`). (Or a `reference_wrapper` of such a type)
-- reference: `T&` (the iterator type is actually `T*`)
-- value type: `T`
-- category: contiguous
-- common: always
-- sized: always
-- const-iterable: always
-- borrowed: when `N` is a pointer, a `reference_wrapper` or a reference
-- constant: when `T` is `const`-qualified
-
 ### `any_view<V[, Opts[, R[, RR[, Diff]]]]>: [R ? R : V&]`
-
-(Current design as of [P3411R6](https://wg21.link/P3411R6).)
-
 A type-erased view that allows customizing the traversal category and other properties. Useful for hiding the concrete result type of a range pipeline, such as:
 ```cpp
 ranges::any_view<Widget> getWidgets()
@@ -866,6 +841,55 @@ Users are expected to bit-or these options to construct the desired composition 
 - const-iterable: never
 - borrowed: depends on `Opts`
 - constant: depends on `V`, `R` and `RRef`
+
+## Real Adaptors
+### `views::slice(r: [T], m: N, n: N) -> [T]`
+Produce a new range consists of the `m`-th to `n`-th (as usual, left inclusive, right exclusive) elements of `r`. If `r` has less than `n` elements, contains all the elements after the `m`-th. If `r` has less than `m` elements, produce an empty range.
+```python
+>>> slice([1, 2, 3, 4, 5], 1, 3)
+[2, 3]
+>>> slice([1, 2, 3, 4, 5], 1, 10)
+[2, 3, 4, 5]
+>>> slice([1, 2, 3, 4, 5], 10, 12)
+[]
+```
+
+> [!NOTE]
+> `views::slice` will produce `r`'s type whenever possible (for example, `empty_view` passed in will return an `empty_view`). Actually, `views::slice(r, m, n)` is just an alias for `views::take(views::drop(r, m), n - m)`, so it inherits this behavior from the latter.
+
+- constraint: `n >= m && m >= 0` and `N` is convertible to `r`'s difference type
+- reference: `T`
+- value type: same as `r`'s value type
+- category: same as `r` (preserve contiguous)
+- common: when `r` is sized and random access
+- sized: when `r` is sized
+- const-iterable: when `r` is const-iterable or input and not forward
+- borrowed: when `r` is borrowed
+- constant: when `r` is constant
+
+# Future Range Adaptors In Review
+## Factories
+### `views::nullable(n: std::maybe<T>) -> [T&]`
+
+(Current design as of [P1255R14](https://wg21.link/P1255R12).)
+
+Produce a new range of 0 or 1 element based on a nullable object.
+```cpp
+int* p = new int(3);
+nullable(p) // [3]
+int* q = nullptr;
+nullable(q) // []
+```
+
+- constraint: `N` is copyable, an object type, and models `std::maybe` (basically dereferencable and contextually convertible to `bool`). (Or a `reference_wrapper` of such a type)
+- reference: `T&` (the iterator type is actually `T*`)
+- value type: `T`
+- category: contiguous
+- common: always
+- sized: always
+- const-iterable: always
+- borrowed: when `N` is a pointer, a `reference_wrapper` or a reference
+- constant: when `T` is `const`-qualified
 
 ### `views::null_term(r: *[T]) -> [T]`
 
@@ -936,33 +960,6 @@ Transform the input sequence to a range-of-range, and then join all the ranges. 
 - const-iterable: when `r` is const-iterable and `f` is const-invocable, and `[U]` is a glvalue range
 - borrowed: when `r` is borrowed and forward, `[U]` is borrowed, and `F` is tidy  (i.e. empty and trivially default constructible and trivially destructible)
 - constant: when `[U]` is constant
-
-### `views::slice(r: [T], m: N, n: N) -> [T]`
-
-(Current design as of [P3216R4](https://wg21.link/P3216R4).)
-
-Produce a new range consists of the `m`-th to `n`-th (as usual, left inclusive, right exclusive) elements of `r`. If `r` has less than `n` elements, contains all the elements after the `m`-th. If `r` has less than `m` elements, produce an empty range.
-```python
->>> slice([1, 2, 3, 4, 5], 1, 3)
-[2, 3]
->>> slice([1, 2, 3, 4, 5], 1, 10)
-[2, 3, 4, 5]
->>> slice([1, 2, 3, 4, 5], 10, 12)
-[]
-```
-
-> [!NOTE]
-> `views::slice` will produce `r`'s type whenever possible (for example, `empty_view` passed in will return an `empty_view`). Actually, `views::slice(r, m, n)` is just an alias for `views::take(views::drop(r, m), n - m)`, so it inherits this behavior from the latter.
-
-- constraint: `n >= m && m >= 0` and `N` is convertible to `r`'s difference type
-- reference: `T`
-- value type: same as `r`'s value type
-- category: same as `r` (preserve contiguous)
-- common: when `r` is sized and random access
-- sized: when `r` is sized
-- const-iterable: when `r` is const-iterable or input and not forward
-- borrowed: when `r` is borrowed
-- constant: when `r` is constant
 
 ### `views::unchecked_take(r: [T], n: N) -> [T]`
 
@@ -1171,7 +1168,7 @@ U"�"  # Replacement character when facing invalid code units
 
 ### `views::trim(r: [T], v: T) -> [T]`
 
-(Current design as of [P4398R0](https://wg21.link/P4398R0).)
+(Current design as of [P4398R1](https://wg21.link/P4398R1).)
 
 Produce a new range consists of all elements in `r`, but excluding the first and last consecutive values `v` where `pred(v)` holds.
 ```python
@@ -1193,7 +1190,7 @@ Produce a new range consists of all elements in `r`, but excluding the first and
 
 ### `views::trim_while(r: [T], pred: T -> bool) -> [T]`
 
-(Current design as of [P4398R0](https://wg21.link/P4398R0).)
+(Current design as of [P4398R1](https://wg21.link/P4398R1).)
 
 Produce a new range consists of all elements in `r`, but excluding the first and last consecutive values where `v`.
 ```python
